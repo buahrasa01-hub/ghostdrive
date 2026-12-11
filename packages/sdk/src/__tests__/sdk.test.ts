@@ -198,6 +198,19 @@ describe('@ghostdrive/sdk', () => {
     }
   });
 
+  it('messages.send reports a message it cannot seal as a GhostdriveError, not a protocol IdentityError', async () => {
+    let calls = 0;
+    const remote = new Ghostdrive({ url: 'https://node.example', token: TOKEN, prove: false, keys: await KeyRing.fromRootMaterial(vaultRoot),
+      fetch: (async () => { calls++; return new Response('{"ok":true,"id":"m1","state":"pending"}'); }) as typeof fetch });
+    const her = await gd.identity();
+    // a boxKey that is a string but not a mailbox key, and a text over the sealed-message limit
+    await expect(remote.messages.send(her.ghostId, 'hi', { boxKey: 'abc' })).rejects.toBeInstanceOf(GhostdriveError);
+    await expect(remote.messages.send(her.ghostId, 'hi', { boxKey: 'abc' })).rejects.toThrow(/could not seal/);
+    await expect(remote.messages.send(her.ghostId, 'x'.repeat(70_000), { boxKey: her.boxKey })).rejects.toThrow(/could not seal.*message over/);
+    expect(calls).toBe(0);
+    expect((await remote.messages.send(her.ghostId, 'hi', { boxKey: her.boxKey })).id).toBe('m1');
+  });
+
   it('helpers: slugs and keyword scores', () => {
     expect(slugify('Lease notes: Lisbon 2027!')).toBe('lease-notes-lisbon-2027');
     expect(slugify('')).toBe('memory');

@@ -300,7 +300,13 @@ export class Messages {
       if (!boxKey) throw new GhostdriveError('nobody is receiving for that Ghost ID right now; pass their mailbox key as boxKey');
     }
     const body: Omit<MessageBody, 'boxKey'> = { text, at: Date.now(), ...(opts.cap ? { cap: opts.cap } : {}) };
-    const envelope = await sealMessage(identity, mailbox, { ghostId: to, boxKey }, body);
+    // Sealing is where a malformed mailbox key (a string, but not a key) and an over-long text are refused,
+    // by the protocol's IdentityError. The SDK's errors are GhostdriveError (docs/SDK.md), so name it here
+    // instead of leaking the protocol's error type to a caller catching GhostdriveError.
+    let envelope: Envelope;
+    try { envelope = await sealMessage(identity, mailbox, { ghostId: to, boxKey }, body); } catch (err) {
+      throw new GhostdriveError(`messages.send could not seal the message: ${err instanceof Error ? err.message : String(err)}`);
+    }
     const r = await this.gd.json<{ ok: true; id: string; state: string; detail?: string }>('POST', '/v1/send', { envelope, at: Date.now() });
     return { id: r.id, state: r.state, ...(r.detail ? { detail: r.detail } : {}) };
   }
